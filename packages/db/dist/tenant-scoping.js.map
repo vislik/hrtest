@@ -1,0 +1,1 @@
+{"version":3,"file":"tenant-scoping.js","sourceRoot":"","sources":["../src/tenant-scoping.ts"],"names":[],"mappings":";;AAIA,wCAYC;AAZD,SAAgB,cAAc,CAC5B,QAAgB,EAChB,KAAa;IAEb,IAAI,KAAK,CAAC,QAAQ,IAAI,KAAK,CAAC,QAAQ,KAAK,QAAQ,EAAE,CAAC;QAClD,MAAM,IAAI,KAAK,CAAC,iEAAiE,CAAC,CAAC;IACrF,CAAC;IAED,OAAO;QACL,GAAG,KAAK;QACR,QAAQ;KACT,CAAC;AACJ,CAAC"}

@@ -1,0 +1,42 @@
+{
+  "name": "employee-survey-platform",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev:all",
+    "dev:all": "concurrently -k -n web,api,worker -c blue,green,yellow \"npm run dev:web\" \"npm run dev:api\" \"npm run dev:worker\"",
+    "start": "concurrently -k -n web,api,worker -c blue,green,yellow \"npm run start:web\" \"npm run start:api\" \"npm run start:worker\"",
+    "build": "npm run build:packages && npm run build:apps",
+    "build:packages": "npm run build --workspace @mvp-surveys/shared-types && npm run build --workspace @mvp-surveys/i18n && npm run build --workspace @mvp-surveys/db",
+    "build:apps": "npm run build --workspace @mvp-surveys/api && npm run build --workspace @mvp-surveys/web && npm run build --workspace @mvp-surveys/worker",
+    "typecheck": "npm run typecheck:packages && npm run typecheck:apps",
+    "typecheck:packages": "npm run typecheck --workspace @mvp-surveys/shared-types && npm run typecheck --workspace @mvp-surveys/i18n && npm run typecheck --workspace @mvp-surveys/db",
+    "typecheck:apps": "npm run typecheck --workspace @mvp-surveys/api && npm run typecheck --workspace @mvp-surveys/web && npm run typecheck --workspace @mvp-surveys/worker",
+    "workspace:validate": "npm ls --workspaces --depth=0",
+    "validate": "npm run workspace:validate && npm run prisma:validate && npm run prisma:generate && npm run typecheck && npm run build",
+    "runtime:check": "node scripts/runtime-check.mjs",
+    "start:api": "npm run start --workspace @mvp-surveys/api",
+    "start:web": "npm run start --workspace @mvp-surveys/web",
+    "start:worker": "npm run start --workspace @mvp-surveys/worker",
+    "dev:api": "npm run start:dev --workspace @mvp-surveys/api",
+    "dev:web": "npm run dev --workspace @mvp-surveys/web",
+    "dev:worker": "npm run start:dev --workspace @mvp-surveys/worker",
+    "prisma:format": "prisma format --schema packages/db/prisma/schema.prisma",
+    "prisma:validate": "prisma validate --schema packages/db/prisma/schema.prisma",
+    "prisma:generate": "prisma generate --schema packages/db/prisma/schema.prisma",
+    "db:generate": "prisma generate --schema packages/db/prisma/schema.prisma",
+    "db:setup": "npm run prisma:generate && npm run db:migrate:deploy",
+    "db:migrate:dev": "prisma migrate dev --schema packages/db/prisma/schema.prisma",
+    "db:migrate:deploy": "prisma migrate deploy --schema packages/db/prisma/schema.prisma",
+    "db:migrate:status": "prisma migrate status --schema packages/db/prisma/schema.prisma"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "prisma": "^6.7.0",
+    "typescript": "^5.8.3"
+  }
+}

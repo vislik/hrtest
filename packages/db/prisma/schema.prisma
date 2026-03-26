@@ -1,0 +1,777 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Locale {
+  ru
+  en
+}
+
+enum EmploymentStatus {
+  invited
+  active
+  inactive
+  terminated
+}
+
+enum SystemRole {
+  employee
+  manager
+  hr
+  admin
+}
+
+enum PermissionEffect {
+  allow
+  deny
+}
+
+enum TemplateContainerStatus {
+  draft
+  active
+  archived
+}
+
+enum TemplateVersionStatus {
+  draft
+  published
+  archived
+}
+
+enum QuestionType {
+  scale
+  nps
+  single_choice
+  multi_choice
+  text
+}
+
+enum CampaignType {
+  manual
+  scheduled
+  event_based
+  hire_date_triggered
+}
+
+enum CampaignStatus {
+  draft
+  active
+  paused
+  completed
+  archived
+}
+
+enum RecipientStatus {
+  pending
+  notified
+  opened
+  draft
+  submitted
+  expired
+}
+
+enum SurveyInstanceStatus {
+  not_started
+  in_progress
+  draft
+  submitted
+  expired
+}
+
+enum NotificationChannel {
+  email
+  slack
+}
+
+enum NotificationEventType {
+  invite
+  reminder
+  completion_confirmation
+}
+
+enum NotificationStatus {
+  queued
+  sent
+  failed
+  delivered
+}
+
+enum RiskFlagType {
+  burnout
+  attrition
+  adaptation
+  satisfaction
+}
+
+enum RiskFlagLevel {
+  low
+  medium
+  high
+}
+
+enum AiAnalysisStatus {
+  queued
+  processing
+  completed
+  failed
+}
+
+model Tenant {
+  id                        String                     @id @default(uuid()) @db.Uuid
+  name                      String
+  slug                      String                     @unique
+  defaultLocale             Locale                     @default(ru)
+  enabledLocales            Json
+  branding                  Json                       @default("{}")
+  anonymityPolicy           Json                       @default("{}")
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+  settings                  TenantSettings?
+  departments               Department[]
+  teams                     Team[]
+  users                     User[]
+  userRoles                 UserRole[]
+  permissions               Permission[]
+  surveyTemplates           SurveyTemplate[]
+  surveyTemplateVersions    SurveyTemplateVersion[]
+  surveySections            SurveySection[]
+  surveyQuestions           SurveyQuestion[]
+  questionOptions           QuestionOption[]
+  questionConditions        QuestionCondition[]
+  surveyVisibilityPolicies  SurveyVisibilityPolicy[]
+  surveyCampaigns           SurveyCampaign[]
+  surveyRecipients          SurveyRecipient[]
+  campaignRuns              CampaignRun[]
+  surveyInstances           SurveyInstance[]
+  surveyAnswers             SurveyAnswer[]
+  surveyDrafts              SurveyDraft[]
+  notificationEvents        NotificationEvent[]
+  deliveryLogs              DeliveryLog[]
+  ruleDefinitions           RuleDefinition[]
+  riskFlags                 RiskFlag[]
+  employeeResponseSnapshots EmployeeResponseSnapshot[]
+  teamPeriodMetrics         TeamPeriodMetric[]
+  auditLogs                 AuditLog[]
+  accessLogs                AccessLog[]
+  aiAnalysisJobs            AiAnalysisJob[]
+  aiAnalysisResults         AiAnalysisResult[]
+  aiModelVersions           AiModelVersion[]
+  aiPromptVersions          AiPromptVersion[]
+  aiFailures                AiFailure[]
+
+  @@unique([id, slug])
+}
+
+model TenantSettings {
+  id                               String   @id @default(uuid()) @db.Uuid
+  tenantId                         String   @unique @db.Uuid
+  timezone                         String   @default("Europe/Moscow")
+  surveyLinkTtlHours               Int      @default(168)
+  reminderPolicyDefault            Json     @default("{}")
+  exportEnabled                    Boolean  @default(true)
+  slackEnabled                     Boolean  @default(true)
+  teamsEnabled                     Boolean  @default(false)
+  employeeHistoryVisibilityDefault Boolean  @default(false)
+  managerScopeMode                 String   @default("direct_reports")
+  createdAt                        DateTime @default(now())
+  updatedAt                        DateTime @updatedAt
+  tenant                           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+model Department {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @db.Uuid
+  name        String
+  externalRef String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  teams       Team[]
+  users       User[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+}
+
+model Team {
+  id                String             @id @default(uuid()) @db.Uuid
+  tenantId          String             @db.Uuid
+  departmentId      String?            @db.Uuid
+  name              String
+  managerUserId     String?            @db.Uuid
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  department        Department?        @relation(fields: [tenantId, departmentId], references: [tenantId, id], onDelete: Restrict)
+  managerUser       User?              @relation("TeamManager", fields: [tenantId, managerUserId], references: [tenantId, id], onDelete: Restrict)
+  users             User[]             @relation("UserTeam")
+  teamPeriodMetrics TeamPeriodMetric[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, departmentId, name])
+  @@index([tenantId, managerUserId])
+}
+
+model User {
+  id                        String                     @id @default(uuid()) @db.Uuid
+  tenantId                  String                     @db.Uuid
+  email                     String
+  firstName                 String
+  lastName                  String?
+  locale                    Locale                     @default(ru)
+  employmentStatus          EmploymentStatus           @default(invited)
+  hireDate                  DateTime?                  @db.Date
+  terminationDate           DateTime?                  @db.Date
+  departmentId              String?                    @db.Uuid
+  teamId                    String?                    @db.Uuid
+  managerId                 String?                    @db.Uuid
+  slackUserId               String?
+  authProvider              String                     @default("local")
+  isActive                  Boolean                    @default(true)
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+  tenant                    Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  department                Department?                @relation(fields: [tenantId, departmentId], references: [tenantId, id], onDelete: Restrict)
+  team                      Team?                      @relation("UserTeam", fields: [tenantId, teamId], references: [tenantId, id], onDelete: Restrict)
+  manager                   User?                      @relation("UserManager", fields: [tenantId, managerId], references: [tenantId, id], onDelete: Restrict)
+  directReports             User[]                     @relation("UserManager")
+  managedTeams              Team[]                     @relation("TeamManager")
+  userRoles                 UserRole[]
+  createdTemplates          SurveyTemplate[]           @relation("TemplateCreator")
+  createdTemplateVersions   SurveyTemplateVersion[]    @relation("TemplateVersionCreator")
+  changedVisibilityPolicies SurveyVisibilityPolicy[]   @relation("VisibilityPolicyChanger")
+  createdCampaigns          SurveyCampaign[]           @relation("CampaignCreator")
+  recipients                SurveyRecipient[]
+  surveyInstances           SurveyInstance[]
+  notificationEvents        NotificationEvent[]
+  riskFlags                 RiskFlag[]
+  employeeResponseSnapshots EmployeeResponseSnapshot[]
+  auditLogs                 AuditLog[]
+  accessLogs                AccessLog[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, email])
+  @@index([tenantId, managerId])
+  @@index([tenantId, teamId])
+}
+
+model UserRole {
+  id        String     @id @default(uuid()) @db.Uuid
+  tenantId  String     @db.Uuid
+  userId    String     @db.Uuid
+  roleKey   SystemRole
+  createdAt DateTime   @default(now())
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, userId, roleKey])
+}
+
+model Permission {
+  id            String           @id @default(uuid()) @db.Uuid
+  tenantId      String           @db.Uuid
+  roleKey       SystemRole
+  permissionKey String
+  effect        PermissionEffect
+  createdAt     DateTime         @default(now())
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, roleKey, permissionKey])
+}
+
+model SurveyTemplate {
+  id                 String                   @id @default(uuid()) @db.Uuid
+  tenantId           String                   @db.Uuid
+  code               String
+  nameI18n           Json
+  descriptionI18n    Json                     @default("{}")
+  category           String
+  status             TemplateContainerStatus  @default(draft)
+  createdBy          String                   @db.Uuid
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+  tenant             Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  creator            User                     @relation("TemplateCreator", fields: [tenantId, createdBy], references: [tenantId, id], onDelete: Restrict)
+  versions           SurveyTemplateVersion[]
+  visibilityPolicies SurveyVisibilityPolicy[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+}
+
+model SurveyTemplateVersion {
+  id                String                @id @default(uuid()) @db.Uuid
+  tenantId          String                @db.Uuid
+  surveyTemplateId  String                @db.Uuid
+  versionNumber     Int
+  status            TemplateVersionStatus @default(draft)
+  changeNote        String?
+  publishedAt       DateTime?
+  immutableLockedAt DateTime?
+  createdBy         String                @db.Uuid
+  createdAt         DateTime              @default(now())
+  tenant            Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  surveyTemplate    SurveyTemplate        @relation(fields: [tenantId, surveyTemplateId], references: [tenantId, id], onDelete: Cascade)
+  creator           User                  @relation("TemplateVersionCreator", fields: [tenantId, createdBy], references: [tenantId, id], onDelete: Restrict)
+  sections          SurveySection[]
+  questions         SurveyQuestion[]
+  surveyCampaigns   SurveyCampaign[]
+  surveyInstances   SurveyInstance[]
+
+  @@unique([tenantId, id])
+  @@unique([surveyTemplateId, versionNumber])
+}
+
+model SurveySection {
+  id                String                @id @default(uuid()) @db.Uuid
+  tenantId          String                @db.Uuid
+  templateVersionId String                @db.Uuid
+  orderIndex        Int
+  titleI18n         Json
+  descriptionI18n   Json                  @default("{}")
+  tenant            Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  templateVersion   SurveyTemplateVersion @relation(fields: [tenantId, templateVersionId], references: [tenantId, id], onDelete: Cascade)
+  questions         SurveyQuestion[]
+
+  @@unique([tenantId, id])
+  @@unique([templateVersionId, orderIndex])
+}
+
+model SurveyQuestion {
+  id                  String                @id @default(uuid()) @db.Uuid
+  tenantId            String                @db.Uuid
+  templateVersionId   String                @db.Uuid
+  sectionId           String?               @db.Uuid
+  questionKey         String
+  questionType        QuestionType
+  promptI18n          Json
+  helpTextI18n        Json                  @default("{}")
+  isRequired          Boolean               @default(false)
+  orderIndex          Int
+  config              Json                  @default("{}")
+  tenant              Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  templateVersion     SurveyTemplateVersion @relation(fields: [tenantId, templateVersionId], references: [tenantId, id], onDelete: Cascade)
+  section             SurveySection?        @relation(fields: [tenantId, sectionId], references: [tenantId, id], onDelete: Restrict)
+  options             QuestionOption[]
+  conditions          QuestionCondition[]   @relation("QuestionConditionsTarget")
+  dependentConditions QuestionCondition[]   @relation("QuestionConditionsSource")
+  surveyAnswers       SurveyAnswer[]
+
+  @@unique([tenantId, id])
+  @@unique([templateVersionId, questionKey])
+  @@unique([templateVersionId, orderIndex])
+}
+
+model QuestionOption {
+  id         String         @id @default(uuid()) @db.Uuid
+  tenantId   String         @db.Uuid
+  questionId String         @db.Uuid
+  optionKey  String
+  labelI18n  Json
+  value      String
+  orderIndex Int
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  question   SurveyQuestion @relation(fields: [tenantId, questionId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([questionId, optionKey])
+  @@unique([questionId, orderIndex])
+}
+
+model QuestionCondition {
+  id               String         @id @default(uuid()) @db.Uuid
+  tenantId         String         @db.Uuid
+  questionId       String         @db.Uuid
+  sourceQuestionId String         @db.Uuid
+  operator         String
+  expectedValue    Json
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  question         SurveyQuestion @relation("QuestionConditionsTarget", fields: [tenantId, questionId], references: [tenantId, id], onDelete: Cascade)
+  sourceQuestion   SurveyQuestion @relation("QuestionConditionsSource", fields: [tenantId, sourceQuestionId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+}
+
+model SurveyVisibilityPolicy {
+  id                              String           @id @default(uuid()) @db.Uuid
+  tenantId                        String           @db.Uuid
+  surveyTemplateId                String           @db.Uuid
+  managerCanViewIndividualAnswers Boolean          @default(false)
+  hrCanViewIndividualAnswers      Boolean          @default(true)
+  employeeCanViewOwnHistory       Boolean          @default(false)
+  anonymityMode                   String           @default("named")
+  changedBy                       String           @db.Uuid
+  createdAt                       DateTime         @default(now())
+  updatedAt                       DateTime         @updatedAt
+  tenant                          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  surveyTemplate                  SurveyTemplate   @relation(fields: [tenantId, surveyTemplateId], references: [tenantId, id], onDelete: Cascade)
+  changer                         User             @relation("VisibilityPolicyChanger", fields: [tenantId, changedBy], references: [tenantId, id], onDelete: Restrict)
+  surveyCampaigns                 SurveyCampaign[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, surveyTemplateId])
+}
+
+model SurveyCampaign {
+  id                                      String                     @id @default(uuid()) @db.Uuid
+  tenantId                                String                     @db.Uuid
+  templateVersionId                       String                     @db.Uuid
+  name                                    String
+  campaignType                            CampaignType
+  triggerConfig                           Json                       @default("{}")
+  audienceConfig                          Json                       @default("{}")
+  visibilityPolicyId                      String?                    @db.Uuid
+  managerCanViewIndividualAnswersSnapshot Boolean?
+  hrCanViewIndividualAnswersSnapshot      Boolean?
+  employeeCanViewOwnHistorySnapshot       Boolean?
+  anonymityModeSnapshot                   String?
+  policySnapshottedAt                     DateTime?
+  startAt                                 DateTime?
+  endAt                                   DateTime?
+  status                                  CampaignStatus             @default(draft)
+  createdBy                               String                     @db.Uuid
+  createdAt                               DateTime                   @default(now())
+  updatedAt                               DateTime                   @updatedAt
+  tenant                                  Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  templateVersion                         SurveyTemplateVersion      @relation(fields: [tenantId, templateVersionId], references: [tenantId, id], onDelete: Restrict)
+  visibilityPolicy                        SurveyVisibilityPolicy?    @relation(fields: [tenantId, visibilityPolicyId], references: [tenantId, id], onDelete: Restrict)
+  creator                                 User                       @relation("CampaignCreator", fields: [tenantId, createdBy], references: [tenantId, id], onDelete: Restrict)
+  recipients                              SurveyRecipient[]
+  campaignRuns                            CampaignRun[]
+  notificationEvents                      NotificationEvent[]
+  surveyInstances                         SurveyInstance[]
+  employeeResponseSnapshots               EmployeeResponseSnapshot[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+}
+
+model SurveyRecipient {
+  id                         String           @id @default(uuid()) @db.Uuid
+  tenantId                   String           @db.Uuid
+  campaignId                 String           @db.Uuid
+  userId                     String           @db.Uuid
+  occurrenceKey              String
+  status                     RecipientStatus  @default(pending)
+  dueAt                      DateTime?
+  reminderCount              Int              @default(0)
+  snapshotDepartmentId       String?          @db.Uuid
+  snapshotDepartmentName     String?
+  snapshotTeamId             String?          @db.Uuid
+  snapshotTeamName           String?
+  snapshotManagerUserId      String?          @db.Uuid
+  snapshotManagerDisplayName String?
+  createdAt                  DateTime         @default(now())
+  tenant                     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaign                   SurveyCampaign   @relation(fields: [tenantId, campaignId], references: [tenantId, id], onDelete: Cascade)
+  user                       User             @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
+  surveyInstances            SurveyInstance[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, campaignId, userId, occurrenceKey])
+}
+
+model CampaignRun {
+  id            String         @id @default(uuid()) @db.Uuid
+  tenantId      String         @db.Uuid
+  campaignId    String         @db.Uuid
+  occurrenceKey String
+  executedAt    DateTime       @default(now())
+  runType       String
+  resultSummary Json           @default("{}")
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaign      SurveyCampaign @relation(fields: [tenantId, campaignId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, campaignId, occurrenceKey])
+}
+
+model SurveyInstance {
+  id                         String                     @id @default(uuid()) @db.Uuid
+  tenantId                   String                     @db.Uuid
+  campaignId                 String                     @db.Uuid
+  recipientId                String                     @db.Uuid
+  userId                     String                     @db.Uuid
+  templateVersionId          String                     @db.Uuid
+  status                     SurveyInstanceStatus       @default(not_started)
+  startedAt                  DateTime?
+  submittedAt                DateTime?
+  immutableLockedAt          DateTime?
+  dueAt                      DateTime?
+  locale                     Locale                     @default(ru)
+  snapshotDepartmentId       String?                    @db.Uuid
+  snapshotDepartmentName     String?
+  snapshotTeamId             String?                    @db.Uuid
+  snapshotTeamName           String?
+  snapshotManagerUserId      String?                    @db.Uuid
+  snapshotManagerDisplayName String?
+  createdAt                  DateTime                   @default(now())
+  tenant                     Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaign                   SurveyCampaign             @relation(fields: [tenantId, campaignId], references: [tenantId, id], onDelete: Restrict)
+  recipient                  SurveyRecipient            @relation(fields: [tenantId, recipientId], references: [tenantId, id], onDelete: Restrict)
+  user                       User                       @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Restrict)
+  templateVersion            SurveyTemplateVersion      @relation(fields: [tenantId, templateVersionId], references: [tenantId, id], onDelete: Restrict)
+  surveyAnswers              SurveyAnswer[]
+  surveyDrafts               SurveyDraft[]
+  notificationEvents         NotificationEvent[]
+  riskFlags                  RiskFlag[]
+  employeeResponseSnapshots  EmployeeResponseSnapshot[]
+  aiAnalysisJobs             AiAnalysisJob[]
+  aiAnalysisResults          AiAnalysisResult[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, userId, status])
+  @@index([tenantId, status, submittedAt])
+  @@index([tenantId, campaignId, submittedAt])
+  @@index([tenantId, snapshotManagerUserId, submittedAt])
+  @@index([tenantId, snapshotTeamId, submittedAt])
+  @@index([tenantId, snapshotDepartmentId, submittedAt])
+}
+
+model SurveyAnswer {
+  id               String         @id @default(uuid()) @db.Uuid
+  tenantId         String         @db.Uuid
+  surveyInstanceId String         @db.Uuid
+  questionId       String         @db.Uuid
+  answerType       String
+  answerValue      Json
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  surveyInstance   SurveyInstance @relation(fields: [tenantId, surveyInstanceId], references: [tenantId, id], onDelete: Cascade)
+  question         SurveyQuestion @relation(fields: [tenantId, questionId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([surveyInstanceId, questionId])
+  @@index([surveyInstanceId])
+}
+
+model SurveyDraft {
+  id               String         @id @default(uuid()) @db.Uuid
+  tenantId         String         @db.Uuid
+  surveyInstanceId String         @db.Uuid
+  draftPayload     Json
+  savedAt          DateTime       @default(now())
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  surveyInstance   SurveyInstance @relation(fields: [tenantId, surveyInstanceId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, surveyInstanceId])
+}
+
+model NotificationEvent {
+  id               String                @id @default(uuid()) @db.Uuid
+  tenantId         String                @db.Uuid
+  recipientUserId  String                @db.Uuid
+  campaignId       String?               @db.Uuid
+  surveyInstanceId String?               @db.Uuid
+  channel          NotificationChannel
+  eventType        NotificationEventType
+  payload          Json
+  status           NotificationStatus    @default(queued)
+  createdAt        DateTime              @default(now())
+  sentAt           DateTime?
+  tenant           Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  recipientUser    User                  @relation(fields: [tenantId, recipientUserId], references: [tenantId, id], onDelete: Restrict)
+  campaign         SurveyCampaign?       @relation(fields: [tenantId, campaignId], references: [tenantId, id], onDelete: Restrict)
+  surveyInstance   SurveyInstance?       @relation(fields: [tenantId, surveyInstanceId], references: [tenantId, id], onDelete: Restrict)
+  deliveryLogs     DeliveryLog[]
+
+  @@unique([tenantId, id])
+}
+
+model DeliveryLog {
+  id                  String            @id @default(uuid()) @db.Uuid
+  tenantId            String            @db.Uuid
+  notificationEventId String            @db.Uuid
+  providerResponse    Json              @default("{}")
+  errorCode           String?
+  createdAt           DateTime          @default(now())
+  tenant              Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  notificationEvent   NotificationEvent @relation(fields: [tenantId, notificationEventId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+}
+
+model RuleDefinition {
+  id        String       @id @default(uuid()) @db.Uuid
+  tenantId  String       @db.Uuid
+  name      String
+  ruleType  RiskFlagType
+  config    Json
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, ruleType, isActive])
+}
+
+model RiskFlag {
+  id               String         @id @default(uuid()) @db.Uuid
+  tenantId         String         @db.Uuid
+  surveyInstanceId String         @db.Uuid
+  userId           String         @db.Uuid
+  flagType         RiskFlagType
+  flagLevel        RiskFlagLevel
+  reasons          Json
+  createdAt        DateTime       @default(now())
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  surveyInstance   SurveyInstance @relation(fields: [tenantId, surveyInstanceId], references: [tenantId, id], onDelete: Cascade)
+  user             User           @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, userId, flagType, flagLevel])
+  @@index([tenantId, surveyInstanceId, createdAt])
+  @@index([tenantId, flagType, flagLevel, createdAt])
+}
+
+model EmployeeResponseSnapshot {
+  id               String         @id @default(uuid()) @db.Uuid
+  tenantId         String         @db.Uuid
+  userId           String         @db.Uuid
+  surveyInstanceId String         @db.Uuid
+  campaignId       String         @db.Uuid
+  submittedAt      DateTime
+  numericSummary   Json
+  textSummary      Json           @default("{}")
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user             User           @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
+  surveyInstance   SurveyInstance @relation(fields: [tenantId, surveyInstanceId], references: [tenantId, id], onDelete: Cascade)
+  campaign         SurveyCampaign @relation(fields: [tenantId, campaignId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, surveyInstanceId])
+  @@index([tenantId, submittedAt])
+  @@index([tenantId, campaignId, submittedAt])
+  @@index([tenantId, userId, submittedAt])
+}
+
+model TeamPeriodMetric {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  teamId    String   @db.Uuid
+  periodKey String
+  metrics   Json
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  team      Team     @relation(fields: [tenantId, teamId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, teamId, periodKey])
+  @@index([tenantId, periodKey])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @db.Uuid
+  actorUserId String?  @db.Uuid
+  entityType  String
+  entityId    String?  @db.Uuid
+  action      String
+  beforeState Json?
+  afterState  Json?
+  createdAt   DateTime @default(now())
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actorUser   User?    @relation(fields: [tenantId, actorUserId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([entityType, entityId, createdAt])
+  @@index([tenantId, createdAt])
+}
+
+model AccessLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @db.Uuid
+  actorUserId  String?  @db.Uuid
+  resourceType String
+  resourceId   String?  @db.Uuid
+  accessType   String
+  createdAt    DateTime @default(now())
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actorUser    User?    @relation(fields: [tenantId, actorUserId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([actorUserId, createdAt])
+  @@index([tenantId, createdAt])
+}
+
+model AiAnalysisJob {
+  id               String             @id @default(uuid()) @db.Uuid
+  tenantId         String             @db.Uuid
+  surveyInstanceId String             @db.Uuid
+  status           AiAnalysisStatus   @default(queued)
+  payload          Json
+  createdAt        DateTime           @default(now())
+  tenant           Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  surveyInstance   SurveyInstance     @relation(fields: [tenantId, surveyInstanceId], references: [tenantId, id], onDelete: Cascade)
+  results          AiAnalysisResult[]
+  failures         AiFailure[]
+
+  @@unique([tenantId, id])
+}
+
+model AiAnalysisResult {
+  id               String         @id @default(uuid()) @db.Uuid
+  tenantId         String         @db.Uuid
+  surveyInstanceId String         @db.Uuid
+  aiAnalysisJobId  String?        @db.Uuid
+  modelName        String
+  modelVersion     String?
+  sentiment        String?
+  burnoutRisk      String?
+  attritionRisk    String?
+  summary          String?
+  recommendations  Json           @default("[]")
+  rawResponse      Json           @default("{}")
+  createdAt        DateTime       @default(now())
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  surveyInstance   SurveyInstance @relation(fields: [tenantId, surveyInstanceId], references: [tenantId, id], onDelete: Cascade)
+  aiAnalysisJob    AiAnalysisJob? @relation(fields: [tenantId, aiAnalysisJobId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+}
+
+model AiModelVersion {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @db.Uuid
+  provider     String
+  modelName    String
+  modelVersion String
+  createdAt    DateTime @default(now())
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+}
+
+model AiPromptVersion {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @db.Uuid
+  name           String
+  version        String
+  promptTemplate String
+  createdAt      DateTime @default(now())
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+}
+
+model AiFailure {
+  id              String        @id @default(uuid()) @db.Uuid
+  tenantId        String        @db.Uuid
+  aiAnalysisJobId String        @db.Uuid
+  errorCode       String
+  errorMessage    String
+  createdAt       DateTime      @default(now())
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  aiAnalysisJob   AiAnalysisJob @relation(fields: [tenantId, aiAnalysisJobId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+}

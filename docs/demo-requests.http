@@ -1,0 +1,35 @@
+### Health
+GET http://127.0.0.1:4000/api/v1/health
+
+### HR dashboard export (CSV)
+GET http://127.0.0.1:4000/api/v1/exports/dashboard-summary?scope=hr&format=csv
+x-tenant-id: 11111111-1111-1111-1111-111111111111
+x-user-id: 22222222-2222-2222-2222-222222222222
+x-user-email: hr@example.com
+x-user-roles: hr
+x-user-locale: en
+
+### HR responses export (XLSX)
+GET http://127.0.0.1:4000/api/v1/exports/responses?format=xlsx&templateCode=engagement_q1
+x-tenant-id: 11111111-1111-1111-1111-111111111111
+x-user-id: 22222222-2222-2222-2222-222222222222
+x-user-email: hr@example.com
+x-user-roles: hr
+x-user-locale: en
+
+### HR risk flags export (CSV)
+GET http://127.0.0.1:4000/api/v1/exports/risk-flags?format=csv&flagType=burnout&level=high
+x-tenant-id: 11111111-1111-1111-1111-111111111111
+x-user-id: 22222222-2222-2222-2222-222222222222
+x-user-email: hr@example.com
+x-user-roles: hr
+x-user-locale: en
+
+### Manager dashboard export
+GET http://127.0.0.1:4000/api/v1/exports/dashboard-summary?scope=manager&format=xlsx
+x-tenant-id: 11111111-1111-1111-1111-111111111111
+x-user-id: 33333333-3333-3333-3333-333333333333
+x-user-email: manager@example.com
+x-user-roles: manager
+x-user-permissions: exports.generate
+x-user-locale: en
